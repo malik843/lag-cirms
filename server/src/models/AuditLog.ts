@@ -10,6 +10,7 @@ export const AUDIT_ACTIONS = [
   'records_blocked_unverified',
   'handover_requested',
   'audit_verified',
+  'identity_details_viewed',
 ] as const
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number]

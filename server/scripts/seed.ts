@@ -5,7 +5,7 @@ import { batchLookup } from '../src/lib/lagIdClient.js'
 import { Case, type CaseStatus } from '../src/models/Case.js'
 import type { Division } from '../src/models/User.js'
 import {
-  CASE_FREE_IDS,
+  CIVILIAN_IDS,
   NONEXISTENT_IDS,
   SEED_MANIFEST,
 } from './seed-manifest.js'
@@ -454,7 +454,7 @@ const CASE_TEMPLATES: readonly CaseTemplate[] = [
 ]
 
 async function validateManifestAgainstSandbox(): Promise<boolean> {
-  const expectedFound = [...SEED_MANIFEST, ...CASE_FREE_IDS]
+  const expectedFound = [...SEED_MANIFEST, ...CIVILIAN_IDS]
   const allLookupIds = [
     ...expectedFound.map((entry) => normalizeLagId(entry.lagId)),
     ...NONEXISTENT_IDS.map((lagId) => normalizeLagId(lagId)),
@@ -565,22 +565,32 @@ async function runSeed(): Promise<void> {
       countsByLagId.set(doc.lagId, (countsByLagId.get(doc.lagId) ?? 0) + 1)
     }
 
-    const summaryRows = SEED_MANIFEST.map((item) => ({
-      LagID: normalizeLagId(item.lagId),
-      Name: `${item.firstName} ${item.lastName}`,
-      Verified: item.verified,
-      CasesInserted: countsByLagId.get(normalizeLagId(item.lagId)) ?? 0,
-    }))
+    const summaryRows = [
+      ...SEED_MANIFEST.map((item) => ({
+        LagID: normalizeLagId(item.lagId),
+        Name: `${item.firstName} ${item.lastName}`,
+        Status: 'Suspect' as const,
+        Verified: item.verified,
+        CasesInserted: countsByLagId.get(normalizeLagId(item.lagId)) ?? 0,
+      })),
+      ...CIVILIAN_IDS.map((item) => ({
+        LagID: normalizeLagId(item.lagId),
+        Name: `${item.firstName} ${item.lastName}`,
+        Status: 'Civilian' as const,
+        Verified: item.verified,
+        CasesInserted: countsByLagId.get(normalizeLagId(item.lagId)) ?? 0,
+      })),
+    ]
 
     console.log(
-      `\nSeeded ${inserted.length} synthetic cases across ${SEED_MANIFEST.length} LagIDs:`,
+      `\nSeeded ${inserted.length} synthetic cases: ${SEED_MANIFEST.length} suspects, ${CIVILIAN_IDS.length} civilians with 0 cases:`,
     )
     console.table(summaryRows)
 
-    const caseFreeLabel = CASE_FREE_IDS.map(
+    const civilianLabel = CIVILIAN_IDS.map(
       (item) => `${item.lagId} (${item.firstName} ${item.lastName})`,
     ).join(', ')
-    console.log(`Case-free verified IDs (0 cases): ${caseFreeLabel}`)
+    console.log(`Civilian IDs (0 cases): ${civilianLabel}`)
     console.log(
       `Non-existent IDs (404 demo): ${NONEXISTENT_IDS.join(', ')}`,
     )

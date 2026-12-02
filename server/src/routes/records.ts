@@ -227,7 +227,7 @@ recordsRouter.post(
         : null
 
     res.status(200).json({
-      identity,
+      identity: { ...identity, linkedCaseCount: caseDocs.length },
       asOf,
       synthetic: true,
       summary: {

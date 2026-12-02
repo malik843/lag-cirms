@@ -25,10 +25,36 @@ export interface PublicIdentity {
   dateOfBirth: string
   imageUrl: string | null
   verificationStatus: boolean
+  linkedCaseCount: number
 }
 
 export interface SearchResponse {
   identity: PublicIdentity
+  retrievedAt: string
+}
+
+export interface IdentityDetails {
+  lagId: string
+  firstName: string
+  middleName: string | null
+  lastName: string
+  dateOfBirth: string | null
+  gender: string | null
+  maritalStatus: string | null
+  phoneNumber: string | null
+  email: string | null
+  address: string | null
+  stateOfOrigin: string | null
+  nationality: string | null
+  occupation: string | null
+  placeOfBirth: string | null
+  dateOfRegistration: string | null
+  verificationStatus: boolean
+  linkedCaseCount: number
+}
+
+export interface IdentityDetailsResponse {
+  details: IdentityDetails
   retrievedAt: string
 }
 
@@ -84,17 +110,6 @@ export interface RecordsResponse {
   notice: string | null
 }
 
-export interface DemoTestIdItem {
-  lagId: string
-  firstName: string
-  lastName: string
-  verificationStatus: boolean
-}
-
-export interface DemoTestIdsResponse {
-  items: DemoTestIdItem[]
-}
-
 export type HandoverStatus = 'submitted' | 'acknowledged' | 'completed'
 
 export interface HandoverItem {
@@ -125,6 +140,7 @@ export type AuditAction =
   | 'records_blocked_unverified'
   | 'handover_requested'
   | 'audit_verified'
+  | 'identity_details_viewed'
 
 export type AuditScope = 'all' | 'own'
 
@@ -160,6 +176,10 @@ export interface AuditQueryParams {
   lagId?: string
   from?: string
   to?: string
+}
+
+export interface AuditLagIdsResponse {
+  items: string[]
 }
 
 export interface AuditVerifyResponse {

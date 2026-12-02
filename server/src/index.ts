@@ -1,5 +1,5 @@
 import mongoose from 'mongoose'
-import { app } from './app.js'
+import { app, clientDistRelativePath } from './app.js'
 import { env } from './config/env.js'
 import { AuditLog } from './models/AuditLog.js'
 import { Case } from './models/Case.js'
@@ -21,6 +21,10 @@ async function start(): Promise<void> {
   }
 
   app.listen(env.port, () => {
+    if (env.nodeEnv === 'production' && clientDistRelativePath) {
+      console.log(`Serving client from ${clientDistRelativePath}`)
+      console.log('Production mode: cookies marked secure')
+    }
     console.log(`Server listening on http://localhost:${env.port}`)
   })
 }

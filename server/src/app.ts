@@ -1,3 +1,6 @@
+import { existsSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import cookieParser from 'cookie-parser'
 import cors from 'cors'
 import express, {
@@ -15,18 +18,71 @@ import { authProtectedRouter, authPublicRouter } from './routes/auth.js'
 import { demoRouter } from './routes/demo.js'
 import { handoversRouter } from './routes/handovers.js'
 import { healthRouter } from './routes/health.js'
+import { identityDetailsRouter } from './routes/identityDetails.js'
 import { recordsRouter } from './routes/records.js'
 import { searchRouter } from './routes/search.js'
 
 export const app = express()
 
-app.use(helmet())
+function resolveProductionClientDist(): {
+  distPath: string
+  relativePath: string
+} | null {
+  if (env.nodeEnv !== 'production') {
+    return null
+  }
+  const appDir = path.dirname(fileURLToPath(import.meta.url))
+  // Compiled output runs from server/dist/src/app.js; tsx runs from server/src/app.ts.
+  const compiledRepoRoot = path.resolve(appDir, '../../..')
+  const compiledDist = path.join(compiledRepoRoot, 'client', 'dist')
+  if (existsSync(compiledDist)) {
+    return {
+      distPath: compiledDist,
+      relativePath: path
+        .relative(compiledRepoRoot, compiledDist)
+        .split(path.sep)
+        .join('/'),
+    }
+  }
+
+  const sourceRepoRoot = path.resolve(appDir, '../..')
+  const sourceDist = path.join(sourceRepoRoot, 'client', 'dist')
+  return {
+    distPath: sourceDist,
+    relativePath: path
+      .relative(sourceRepoRoot, sourceDist)
+      .split(path.sep)
+      .join('/'),
+  }
+}
+
+const productionClientDist = resolveProductionClientDist()
+export const clientDistRelativePath = productionClientDist?.relativePath ?? null
+
+if (env.nodeEnv === 'production') {
+  app.set('trust proxy', 1)
+}
+
 app.use(
-  cors({
-    origin: env.clientOrigin,
-    credentials: true,
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'"],
+        imgSrc: ["'self'", 'data:', 'https:'],
+      },
+    },
   }),
 )
+
+if (env.clientOrigin) {
+  app.use(
+    cors({
+      origin: env.clientOrigin,
+      credentials: true,
+    }),
+  )
+}
 app.use(cookieParser())
 app.use(express.json({ limit: '100kb' }))
 
@@ -52,11 +108,28 @@ app.use('/api/auth', authPublicRouter)
 app.use('/api', requireAuth)
 
 app.use('/api/auth', authProtectedRouter)
+app.use('/api/identity/details', identityDetailsRouter)
 app.use('/api/search', searchRouter)
 app.use('/api/records', recordsRouter)
 app.use('/api/handovers', handoversRouter)
 app.use('/api/audit', auditRouter)
 app.use('/api/demo', demoRouter)
+
+if (productionClientDist) {
+  const indexHtmlPath = path.join(productionClientDist.distPath, 'index.html')
+  app.use(express.static(productionClientDist.distPath))
+  app.get('*', (req: Request, res: Response, next: NextFunction) => {
+    if (req.path === '/api' || req.path.startsWith('/api/')) {
+      next()
+      return
+    }
+    res.sendFile(indexHtmlPath, (err) => {
+      if (err) {
+        next(err)
+      }
+    })
+  })
+}
 
 app.use((_req: Request, res: Response) => {
   res.status(404).json({

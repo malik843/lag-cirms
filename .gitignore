@@ -31,5 +31,5 @@ dist-ssr
 server/.tamper-backup.json
 .tamper-backup.json
 lagid-results.json
-
+design/
 

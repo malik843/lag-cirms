@@ -1,10 +1,11 @@
 import type {
+  AuditLagIdsResponse,
   AuditListResponse,
   AuditQueryParams,
   AuditVerifyResponse,
   AuthUser,
   CreateHandoverResponse,
-  DemoTestIdsResponse,
+  IdentityDetailsResponse,
   MyHandoversResponse,
   RecordsResponse,
   SearchPurpose,
@@ -147,9 +148,13 @@ export async function fetchRecords(
   })
 }
 
-export async function fetchDemoTestIds(): Promise<DemoTestIdsResponse> {
-  return requestJson<DemoTestIdsResponse>('/api/demo/test-ids', {
-    method: 'GET',
+export async function fetchIdentityDetails(
+  lagId: string,
+  purpose: SearchPurpose,
+): Promise<IdentityDetailsResponse> {
+  return requestJson<IdentityDetailsResponse>('/api/identity/details', {
+    method: 'POST',
+    body: { lagId, purpose },
   })
 }
 
@@ -193,6 +198,12 @@ export async function fetchAuditLogs(
     qs.length > 0 ? `/api/audit?${qs}` : '/api/audit',
     { method: 'GET' },
   )
+}
+
+export async function fetchAuditLagIds(): Promise<AuditLagIdsResponse> {
+  return requestJson<AuditLagIdsResponse>('/api/audit/lagids', {
+    method: 'GET',
+  })
 }
 
 export async function verifyAuditChainApi(): Promise<AuditVerifyResponse> {

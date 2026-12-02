@@ -270,6 +270,107 @@ export async function getIdentity(lagId: string): Promise<GetIdentityResult> {
   return foundResult
 }
 
+export interface IdentityDetails {
+  lagId: string
+  firstName: string
+  middleName: string | null
+  lastName: string
+  dateOfBirth: string | null
+  gender: string | null
+  maritalStatus: string | null
+  phoneNumber: string | null
+  email: string | null
+  address: string | null
+  stateOfOrigin: string | null
+  nationality: string | null
+  occupation: string | null
+  placeOfBirth: string | null
+  dateOfRegistration: string | null
+  verificationStatus: boolean
+}
+
+export type GetIdentityDetailsResult =
+  | { kind: 'found'; details: IdentityDetails }
+  | { kind: 'not_found' }
+
+const upstreamIdentityDetailsSchema = z.object({
+  lag_id: z.string(),
+  first_name: z.string(),
+  middle_name: z.string().nullable().optional(),
+  last_name: z.string(),
+  date_of_birth: z.string().nullable().optional(),
+  gender: z.string().nullable().optional(),
+  marital_status: z.string().nullable().optional(),
+  phone_number: z.string().nullable().optional(),
+  email: z.string().nullable().optional(),
+  address: z.string().nullable().optional(),
+  state_of_origin: z.string().nullable().optional(),
+  nationality: z.string().nullable().optional(),
+  occupation: z.string().nullable().optional(),
+  place_of_birth: z.string().nullable().optional(),
+  date_of_registration: z.string().nullable().optional(),
+  verification_status: z.boolean(),
+})
+
+const detailsEnvelopeSchema = createEnvelopeSchema(
+  upstreamIdentityDetailsSchema,
+)
+
+function normalizeOptionalDetail(
+  value: string | null | undefined,
+): string | null {
+  if (typeof value !== 'string') return null
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : null
+}
+
+function toIdentityDetails(
+  raw: z.infer<typeof upstreamIdentityDetailsSchema>,
+): IdentityDetails {
+  return {
+    lagId: raw.lag_id,
+    firstName: raw.first_name,
+    middleName: normalizeOptionalDetail(raw.middle_name),
+    lastName: raw.last_name,
+    dateOfBirth: normalizeOptionalDetail(raw.date_of_birth),
+    gender: normalizeOptionalDetail(raw.gender),
+    maritalStatus: normalizeOptionalDetail(raw.marital_status),
+    phoneNumber: normalizeOptionalDetail(raw.phone_number),
+    email: normalizeOptionalDetail(raw.email),
+    address: normalizeOptionalDetail(raw.address),
+    stateOfOrigin: normalizeOptionalDetail(raw.state_of_origin),
+    nationality: normalizeOptionalDetail(raw.nationality),
+    occupation: normalizeOptionalDetail(raw.occupation),
+    placeOfBirth: normalizeOptionalDetail(raw.place_of_birth),
+    dateOfRegistration: normalizeOptionalDetail(raw.date_of_registration),
+    verificationStatus: raw.verification_status,
+  }
+}
+
+export async function getIdentityDetails(
+  lagId: string,
+): Promise<GetIdentityDetailsResult> {
+  const normalized = normalizeLagId(lagId)
+  const outcome = await requestUpstream(
+    `/api/v1/identity/lag/${encodeURIComponent(normalized)}`,
+    { allowNotFound: true },
+  )
+
+  if (outcome.kind === 'not_found') {
+    return { kind: 'not_found' }
+  }
+
+  const data = unwrapEnvelope(
+    outcome.body,
+    detailsEnvelopeSchema,
+    'getIdentityDetails',
+  )
+  return {
+    kind: 'found',
+    details: toIdentityDetails(data),
+  }
+}
+
 export async function batchLookup(
   lagIds: string[],
 ): Promise<BatchLookupItem[]> {

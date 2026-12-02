@@ -1,0 +1,27 @@
+services:
+  - type: web
+    runtime: node
+    plan: free
+    name: lag-cirms-demo
+    region: frankfurt
+    buildCommand: npm install --include=dev && npm run install:all && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_TTL_MINUTES
+        value: "120"
+      - key: NODE_VERSION
+        value: "20"
+      - key: MONGODB_URI
+        sync: false
+      - key: LAG_API_KEY
+        sync: false
+      - key: LAG_API_BASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: DEMO_USER_PASSWORD
+        sync: false

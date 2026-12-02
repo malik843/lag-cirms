@@ -10,6 +10,7 @@ import { LagIdServiceError } from '../lib/errors.js'
 import { isValidLagId, normalizeLagId } from '../lib/lagId.js'
 import { getIdentity } from '../lib/lagIdClient.js'
 import { getAuthUser } from '../middleware/auth.js'
+import { Case } from '../models/Case.js'
 
 export const SEARCH_PURPOSES = [
   'active_investigation',
@@ -129,8 +130,10 @@ searchRouter.post(
         : 'found_unverified',
     })
 
+    const linkedCaseCount = await Case.countDocuments({ lagId })
+
     res.status(200).json({
-      identity: result.identity,
+      identity: { ...result.identity, linkedCaseCount },
       retrievedAt: timestamp,
     })
   }),

@@ -4,7 +4,10 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "concurrently -n server,client -c blue,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
-    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "build": "npm --prefix client run build && npm --prefix server run build",
+    "start": "node server/dist/src/index.js",
+    "seed:all": "npm --prefix server run seed && npm --prefix server run seed:users",
+    "install:all": "npm install --include=dev && npm --prefix server install --include=dev && npm --prefix client install --include=dev",
     "audit:verify": "npm --prefix server run audit:verify",
     "audit:tamper": "npm --prefix server run audit:tamper --",
     "check:api": "npm --prefix server run check:api"

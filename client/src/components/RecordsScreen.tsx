@@ -1,15 +1,46 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import {
+  ArrowLeftRight,
+  Building2,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  FolderOpen,
+  Layers,
+  Search,
+  Send,
+  X,
+} from 'lucide-react'
 import { ApiError, createHandover } from '../api'
-import type { CaseRecord, Division, RecordsResponse } from '../types'
+import type {
+  CaseRecord,
+  Division,
+  IdentityDetails,
+  RecordsResponse,
+} from '../types'
 import {
   CASE_STATUS_LABELS,
   formatAllegedOffence,
   formatLocalDateTime,
+  formatServerMessage,
   formatShortDate,
 } from '../utils/format'
+import {
+  Avatar,
+  Button,
+  Card,
+  DivisionBadge,
+  Footnote,
+  InfoBar,
+  PageHeader,
+  PersonStatusBadge,
+  StatusBadge,
+} from './ui'
 
 interface RecordsScreenProps {
   data: RecordsResponse
+  details: IdentityDetails | null
   userDivision: Division
   onCaseHandoverSubmitted: (caseId: string) => void
   onNewSearch: () => void
@@ -17,6 +48,7 @@ interface RecordsScreenProps {
 
 export function RecordsScreen({
   data,
+  details,
   userDivision,
   onCaseHandoverSubmitted,
   onNewSearch,
@@ -75,6 +107,9 @@ export function RecordsScreen({
   useEffect(() => {
     if (!modalCase) return
 
+    const originalOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
     const focusTimer = window.setTimeout(() => {
       reasonTextareaRef.current?.focus()
     }, 0)
@@ -107,6 +142,7 @@ export function RecordsScreen({
 
     window.addEventListener('keydown', handleKeyDown)
     return () => {
+      document.body.style.overflow = originalOverflow
       window.clearTimeout(focusTimer)
       window.removeEventListener('keydown', handleKeyDown)
     }
@@ -140,10 +176,10 @@ export function RecordsScreen({
       if (err instanceof ApiError) {
         if (err.status === 401) return
         if (err.status === 400 && err.code === 'INVALID_REQUEST') {
-          setReasonFieldError(err.message)
+          setReasonFieldError(formatServerMessage(err.message))
           return
         }
-        setModalServerError(err.message)
+        setModalServerError(formatServerMessage(err.message))
       } else {
         setModalServerError('Handover request could not be submitted.')
       }
@@ -156,110 +192,110 @@ export function RecordsScreen({
 
   return (
     <div className="space-y-6">
-      <section
-        aria-label="Selected identity"
-        className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200 bg-white px-5 py-4 shadow-xs"
-      >
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="text-base font-semibold text-slate-900">
-            {data.identity.firstName} {data.identity.lastName}
-          </span>
-          <span className="font-mono text-sm font-medium text-slate-700">
-            {data.identity.lagId}
-          </span>
-          {data.identity.verificationStatus ? (
-            <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">
-              Verified
-            </span>
-          ) : (
-            <span className="inline-flex items-center rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">
-              Identity not confirmed
-            </span>
-          )}
+      <PageHeader
+        eyebrow="Records review"
+        title="Records Dashboard"
+        subtitle="Review linked cases across participating divisions."
+        icon={<FolderOpen className="h-4 w-4" />}
+      />
+
+      <Card className="flex flex-wrap items-center justify-between gap-4 px-5 py-4">
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <Avatar
+            firstName={data.identity.firstName}
+            lastName={data.identity.lastName}
+          />
+          <div className="min-w-0">
+            <p className="truncate text-base font-semibold text-ink">
+              {data.identity.firstName} {data.identity.lastName}
+            </p>
+            <p className="mt-0.5 font-mono text-xs text-muted">
+              {data.identity.lagId}
+            </p>
+          </div>
+          <PersonStatusBadge
+            linkedCaseCount={
+              details?.linkedCaseCount ?? data.identity.linkedCaseCount
+            }
+          />
         </div>
 
-        <button
-          type="button"
-          onClick={onNewSearch}
-          className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-3.5 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
-        >
+        <Button type="button" variant="secondary" onClick={onNewSearch}>
+          <Search aria-hidden="true" className="h-4 w-4" />
           New search
-        </button>
-      </section>
+        </Button>
+      </Card>
 
-      <div
-        role="note"
-        className="rounded-md border border-slate-200 bg-slate-100 px-4 py-3 text-sm text-slate-800"
-      >
-        Synthetic records for demonstration. Results reflect participating
-        divisions only, as of {formatLocalDateTime(data.asOf)}.
-      </div>
+      <InfoBar icon={<Clock className="h-4 w-4" />}>
+        Records reflect participating divisions only, as of{' '}
+        {formatLocalDateTime(data.asOf)}.
+      </InfoBar>
 
-      <section
-        aria-label="Records summary"
-        className="grid gap-4 sm:grid-cols-3"
-      >
-        <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Distinct cases
-          </p>
-          <p className="mt-2 text-3xl font-bold text-slate-900">
-            {data.summary.distinctCaseCount}
-          </p>
-        </div>
+          <section
+            aria-label="Records summary"
+            className="grid gap-4 sm:grid-cols-3"
+          >
+            <Card className="flex items-center gap-4 p-5">
+              <span className="flex h-10 w-10 items-center justify-center rounded-control bg-primary-soft text-primary">
+                <Layers aria-hidden="true" className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-2xl font-bold text-ink">
+                  {data.summary.distinctCaseCount}
+                </p>
+                <p className="text-xs text-muted">Distinct cases</p>
+              </div>
+            </Card>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Divisions involved
-          </p>
-          <p className="mt-2 text-3xl font-bold text-slate-900">
-            {data.summary.divisionCount}
-          </p>
-        </div>
+            <Card className="flex items-center gap-4 p-5">
+              <span className="flex h-10 w-10 items-center justify-center rounded-control bg-primary-soft text-primary">
+                <Building2 aria-hidden="true" className="h-5 w-5" />
+              </span>
+              <div>
+                <p className="text-2xl font-bold text-ink">
+                  {data.summary.divisionCount}
+                </p>
+                <p className="text-xs text-muted">Divisions involved</p>
+              </div>
+            </Card>
 
-        <div className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-            Cases by division
-          </p>
-          {data.summary.divisions.length > 0 ? (
-            <ul className="mt-2 space-y-1 text-sm text-slate-700">
-              {data.summary.divisions.map((item) => (
-                <li
-                  key={item.division}
-                  className="flex items-center justify-between gap-2"
-                >
-                  <span>{item.division}</span>
-                  <span className="font-semibold text-slate-900">
-                    {item.caseCount}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="mt-2 text-sm text-slate-500">None recorded</p>
-          )}
-        </div>
-      </section>
+            <Card className="p-5">
+              <p className="text-xs font-semibold uppercase tracking-[0.1em] text-subtle">
+                Cases by division
+              </p>
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {data.summary.divisions.length > 0 ? (
+                  data.summary.divisions.map((item) => (
+                    <span
+                      key={item.division}
+                      className="inline-flex items-center gap-1 rounded-control border border-line bg-canvas px-2 py-1 text-xs font-medium text-muted"
+                    >
+                      {item.division.replace(' Division', '')}
+                      <span className="font-semibold text-ink">
+                        {item.caseCount}
+                      </span>
+                    </span>
+                  ))
+                ) : (
+                  <span className="text-sm text-subtle">None recorded</span>
+                )}
+              </div>
+            </Card>
+          </section>
 
-      {data.cases.length === 0 ? (
-        <section className="rounded-lg border border-slate-200 bg-white p-6 text-sm text-slate-800 shadow-xs">
-          {data.notice ?? 'No matching records found in connected sources.'}
-        </section>
-      ) : (
-        <>
           <section aria-labelledby="linked-cases-heading" className="space-y-4">
             <h2
               id="linked-cases-heading"
-              className="text-base font-semibold text-slate-900"
+              className="text-lg font-semibold text-ink"
             >
-              Linked cases
+              Linked Cases
             </h2>
 
             <div aria-live="polite">
               {successBannerVisible ? (
                 <div
                   role="status"
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-900"
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-success-text/20 bg-success-bg px-4 py-3 text-sm font-medium text-success-text"
                 >
                   <span>
                     Request submitted. It has been recorded in the audit log.
@@ -268,7 +304,7 @@ export function RecordsScreen({
                     ref={successDismissButtonRef}
                     type="button"
                     onClick={() => setSuccessBannerVisible(false)}
-                    className="rounded border border-emerald-300 bg-white px-2.5 py-1 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                    className="inline-flex min-h-11 items-center justify-center rounded-control border border-success-text/20 bg-surface px-3 py-1 text-xs font-semibold text-success-text hover:bg-success-bg"
                   >
                     Dismiss
                   </button>
@@ -287,61 +323,60 @@ export function RecordsScreen({
                 return (
                   <article
                     key={caseItem.id}
-                    className="rounded-lg border border-slate-200 bg-white p-5 shadow-xs"
+                    className="overflow-hidden rounded-card border border-line bg-surface shadow-card"
                   >
-                    <div className="flex flex-wrap items-start justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-mono text-sm font-semibold text-slate-900">
-                          {caseItem.caseRef}
-                        </span>
-                        <span className="inline-flex items-center rounded-md border border-slate-300 bg-slate-50 px-2.5 py-0.5 text-xs font-medium text-slate-700">
-                          {caseItem.originDivision}
-                        </span>
+                    <div className="p-5">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono text-sm font-semibold text-ink">
+                            {caseItem.caseRef}
+                          </span>
+                          <DivisionBadge division={caseItem.originDivision} />
+                        </div>
+                        <StatusBadge status={caseItem.status} />
                       </div>
 
-                      <span className="inline-flex items-center rounded-md border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-800">
-                        {CASE_STATUS_LABELS[caseItem.status]}
-                      </span>
+                      <p className="mt-3 text-sm font-semibold text-ink">
+                        Alleged:{' '}
+                        {formatAllegedOffence(caseItem.allegedOffence)}
+                      </p>
+                      <p className="mt-2 text-sm leading-6 text-muted">
+                        {caseItem.summary}
+                      </p>
+                      <p className="mt-3 flex items-center gap-1.5 text-xs text-subtle">
+                        <Clock aria-hidden="true" className="h-3.5 w-3.5" />
+                        Last updated {formatShortDate(caseItem.lastUpdate)}
+                      </p>
                     </div>
 
-                    <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2">
-                      <h3 className="text-sm font-semibold text-slate-900">
-                        Alleged: {formatAllegedOffence(caseItem.allegedOffence)}
-                      </h3>
-                      <span className="text-xs text-slate-500">
-                        Last update: {formatShortDate(caseItem.lastUpdate)}
-                      </span>
-                    </div>
-
-                    <p className="mt-2 text-sm leading-relaxed text-slate-700">
-                      {caseItem.summary}
-                    </p>
-
-                    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line bg-canvas px-5 py-3">
                       <button
                         type="button"
                         aria-expanded={isExpanded}
                         aria-controls={timelineRegionId}
                         onClick={() => toggleCaseTimeline(caseItem.id)}
-                        className="inline-flex items-center gap-1.5 rounded text-xs font-semibold text-sky-800 hover:text-sky-950 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-control px-1 text-xs font-semibold text-primary hover:text-primary-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                       >
-                        <span>
-                          {isExpanded
-                            ? 'Hide case timeline'
-                            : `Case timeline (${caseItem.timeline.length})`}
-                        </span>
+                        {isExpanded ? (
+                          <ChevronUp aria-hidden="true" className="h-4 w-4" />
+                        ) : (
+                          <ChevronDown aria-hidden="true" className="h-4 w-4" />
+                        )}
+                        Case timeline
                       </button>
 
                       {caseItem.heldByUserDivision ? (
-                        <span className="text-xs font-medium text-slate-500">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted">
+                          <Building2 aria-hidden="true" className="h-3.5 w-3.5" />
                           Held by your division
                         </span>
                       ) : isSubmitted ? (
                         <button
                           type="button"
                           disabled
-                          className="inline-flex cursor-not-allowed items-center justify-center rounded-md border border-slate-300 bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-600"
+                          className="inline-flex min-h-11 cursor-not-allowed items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-subtle opacity-70"
                         >
+                          <Check aria-hidden="true" className="h-3.5 w-3.5" />
                           Request submitted
                         </button>
                       ) : (
@@ -351,8 +386,12 @@ export function RecordsScreen({
                           }}
                           type="button"
                           onClick={() => openHandoverModal(caseItem)}
-                          className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700"
+                          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-control border border-line-strong bg-surface px-3 py-1.5 text-xs font-semibold text-ink hover:bg-canvas focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                         >
+                          <ArrowLeftRight
+                            aria-hidden="true"
+                            className="h-3.5 w-3.5"
+                          />
                           Request handover
                         </button>
                       )}
@@ -361,25 +400,27 @@ export function RecordsScreen({
                     {isExpanded ? (
                       <ol
                         id={timelineRegionId}
-                        className="mt-3 space-y-3 border-l-2 border-slate-200 pl-4"
+                        className="space-y-4 border-t border-line px-5 py-4"
                       >
                         {caseItem.timeline.map((entry, idx) => (
                           <li
                             key={`${caseItem.id}-${entry.date}-${idx}`}
-                            className="text-xs text-slate-700"
+                            className="flex gap-3 text-sm"
                           >
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-semibold text-slate-900">
+                            <span
+                              aria-hidden="true"
+                              className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary"
+                            />
+                            <div>
+                              <p className="text-xs font-medium text-muted">
                                 {formatShortDate(entry.date)}
-                              </span>
-                              <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px] text-slate-700">
-                                {CASE_STATUS_LABELS[entry.status]}
-                              </span>
-                              <span className="text-slate-500">
+                              </p>
+                              <p className="mt-0.5 text-ink">{entry.event}</p>
+                              <p className="mt-0.5 text-xs text-subtle">
+                                {CASE_STATUS_LABELS[entry.status]} ·{' '}
                                 {entry.division}
-                              </span>
+                              </p>
                             </div>
-                            <p className="mt-1 text-slate-700">{entry.event}</p>
                           </li>
                         ))}
                       </ol>
@@ -388,59 +429,54 @@ export function RecordsScreen({
                 )
               })}
             </div>
-
-            <p className="text-xs text-slate-600">
-              Arrest is not conviction. Status labels describe procedural stage
-              only. No outcome or finding of guilt is shown here.
-            </p>
           </section>
 
-          <section
-            aria-labelledby="combined-timeline-heading"
-            className="rounded-lg border border-slate-200 bg-white p-6 shadow-xs"
-          >
-            <h2
-              id="combined-timeline-heading"
-              className="text-base font-semibold text-slate-900"
-            >
-              Combined timeline
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Procedural events across all linked cases, newest first.
-            </p>
-
-            <ol className="mt-5 space-y-5 border-l-2 border-slate-200 pl-5">
+          <Card>
+            <div className="border-b border-line px-5 py-4">
+              <h2 className="text-base font-semibold text-ink">
+                Combined timeline
+              </h2>
+              <p className="mt-0.5 text-xs text-muted">
+                Procedural events across all linked cases, newest first.
+              </p>
+            </div>
+            <ol className="space-y-4 px-5 py-5">
               {data.timeline.map((entry, index) => (
-                <li
-                  key={`${entry.caseRef}-${entry.date}-${index}`}
-                  className="relative"
-                >
+                <li key={`${entry.caseRef}-${entry.date}-${index}`} className="flex gap-3">
                   <span
                     aria-hidden="true"
-                    className="absolute -left-[25px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-slate-500"
+                    className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-primary"
                   />
-                  <div className="flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-semibold text-slate-900">
-                      {formatShortDate(entry.date)}
-                    </span>
-                    <span className="rounded border border-slate-300 bg-slate-50 px-2 py-0.5 font-medium text-slate-700">
-                      {entry.division}
-                    </span>
-                    <span className="font-mono font-medium text-slate-600">
-                      {entry.caseRef}
-                    </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-medium text-muted">
+                        {formatShortDate(entry.date)}
+                      </span>
+                      <span className="font-mono text-subtle">
+                        {entry.caseRef}
+                      </span>
+                      <span className="text-subtle">· {entry.division}</span>
+                    </div>
+                    <p className="mt-0.5 text-sm text-ink">{entry.event}</p>
+                    <p className="mt-0.5 text-xs text-subtle">
+                      {CASE_STATUS_LABELS[entry.status]}
+                    </p>
                   </div>
-                  <p className="mt-1 text-sm text-slate-800">{entry.event}</p>
                 </li>
               ))}
             </ol>
-          </section>
-        </>
-      )}
+          </Card>
+
+          <Footnote>
+            A LagID is an identity pointer, not proof that a person has
+            committed an offence. Arrest is not conviction. Status labels
+            describe procedural stage only. No outcome or finding of guilt is
+            shown here.
+          </Footnote>
 
       {modalCase ? (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget && !submittingHandover) {
               closeHandoverModal(true)
@@ -452,132 +488,158 @@ export function RecordsScreen({
             role="dialog"
             aria-modal="true"
             aria-labelledby="handover-modal-title"
-            className="w-full max-w-lg rounded-lg border border-slate-200 bg-white p-6 shadow-lg"
+            className="flex max-h-[100dvh] w-full flex-col overflow-y-auto bg-surface sm:max-w-lg sm:rounded-card sm:border sm:border-line"
           >
-            <h2
-              id="handover-modal-title"
-              className="text-lg font-semibold text-slate-900"
-            >
-              Request case handover
-            </h2>
-            <p className="mt-1 text-xs text-slate-600">
-              Submit a cross-division coordination request. The request will be
-              logged in the audit trail.
-            </p>
-
-            <dl className="mt-4 grid gap-3 rounded-md border border-slate-200 bg-slate-50 p-3.5 text-sm sm:grid-cols-2">
+            <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-4">
               <div>
-                <dt className="text-xs font-medium uppercase tracking-wider text-slate-500">
-                  Case reference
-                </dt>
-                <dd className="mt-0.5 font-mono font-semibold text-slate-900">
-                  {modalCase.caseRef}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-medium uppercase tracking-wider text-slate-500">
-                  Offence
-                </dt>
-                <dd className="mt-0.5 font-medium text-slate-900">
-                  Alleged: {formatAllegedOffence(modalCase.allegedOffence)}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-medium uppercase tracking-wider text-slate-500">
-                  Requesting division
-                </dt>
-                <dd className="mt-0.5 text-slate-800">{userDivision}</dd>
-              </div>
-              <div>
-                <dt className="text-xs font-medium uppercase tracking-wider text-slate-500">
-                  Originating division
-                </dt>
-                <dd className="mt-0.5 text-slate-800">
-                  {modalCase.originDivision}
-                </dd>
-              </div>
-            </dl>
-
-            <div aria-live="polite" className="mt-4">
-              {modalServerError ? (
-                <div
-                  role="alert"
-                  className="rounded-md border border-slate-300 bg-slate-100 px-3.5 py-2.5 text-sm text-slate-800"
+                <h2
+                  id="handover-modal-title"
+                  className="text-lg font-semibold text-ink"
                 >
-                  {modalServerError}
-                </div>
-              ) : null}
+                  Request handover
+                </h2>
+                <p className="mt-1 text-xs text-muted">
+                  Ask the originating division to share this case.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => closeHandoverModal(true)}
+                disabled={submittingHandover}
+                aria-label="Close handover request"
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-control text-subtle hover:bg-canvas hover:text-ink disabled:opacity-50"
+              >
+                <X aria-hidden="true" className="h-5 w-5" />
+              </button>
             </div>
 
-            <form
-              onSubmit={handleHandoverSubmit}
-              className="mt-4 space-y-4"
-              noValidate
-            >
-              <div>
-                <div className="flex items-baseline justify-between gap-2">
-                  <label
-                    htmlFor="handover-reason"
-                    className="block text-sm font-medium text-slate-800"
-                  >
-                    Reason
-                  </label>
-                  <span className="text-xs text-slate-500">
-                    {trimmedReasonLength} / 300 characters
-                  </span>
+            <div className="px-5 py-5">
+              <dl className="grid gap-4 rounded-control border border-line bg-canvas p-4 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-[0.08em] text-subtle">
+                    Case reference
+                  </dt>
+                  <dd className="mt-1 font-mono font-semibold text-ink">
+                    {modalCase.caseRef}
+                  </dd>
                 </div>
-                <textarea
-                  ref={reasonTextareaRef}
-                  id="handover-reason"
-                  name="reason"
-                  rows={4}
-                  required
-                  minLength={10}
-                  maxLength={300}
-                  value={reason}
-                  onChange={(e) => {
-                    setReason(e.target.value)
-                    if (reasonFieldError) setReasonFieldError(null)
-                  }}
-                  disabled={submittingHandover}
-                  aria-invalid={reasonFieldError ? 'true' : 'false'}
-                  aria-describedby={
-                    reasonFieldError ? 'handover-reason-error' : undefined
-                  }
-                  placeholder="Describe the operational reason for requesting case coordination (10 to 300 characters)..."
-                  className={`mt-1.5 block w-full rounded-md border bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:bg-slate-100 ${
-                    reasonFieldError ? 'border-amber-600' : 'border-slate-300'
-                  }`}
-                />
-                {reasonFieldError ? (
-                  <p
-                    id="handover-reason-error"
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-[0.08em] text-subtle">
+                    Alleged offence
+                  </dt>
+                  <dd className="mt-1 font-medium text-ink">
+                    Alleged: {formatAllegedOffence(modalCase.allegedOffence)}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-[0.08em] text-subtle">
+                    Requesting division
+                  </dt>
+                  <dd className="mt-1 text-ink">{userDivision}</dd>
+                </div>
+                <div>
+                  <dt className="text-xs font-semibold uppercase tracking-[0.08em] text-subtle">
+                    Originating division
+                  </dt>
+                  <dd className="mt-1 text-ink">{modalCase.originDivision}</dd>
+                </div>
+              </dl>
+
+              <div aria-live="polite" className="mt-4">
+                {modalServerError ? (
+                  <div
                     role="alert"
-                    className="mt-1.5 text-xs font-medium text-amber-800"
+                    className="rounded-control border border-line-strong bg-canvas px-3.5 py-3 text-sm text-ink"
                   >
-                    {reasonFieldError}
-                  </p>
+                    {modalServerError}
+                  </div>
                 ) : null}
               </div>
 
-              <div className="flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  onClick={() => closeHandoverModal(true)}
-                  disabled={submittingHandover}
-                  className="inline-flex items-center justify-center rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={submittingHandover}
-                  className="inline-flex items-center justify-center rounded-md bg-sky-800 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-700 disabled:cursor-not-allowed disabled:opacity-60"
-                >
-                  {submittingHandover ? 'Submitting...' : 'Submit request'}
-                </button>
-              </div>
-            </form>
+              <form
+                onSubmit={handleHandoverSubmit}
+                className="mt-4 space-y-4"
+                noValidate
+              >
+                <div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <label
+                      htmlFor="handover-reason"
+                      className="block text-sm font-semibold text-ink"
+                    >
+                      Reason
+                    </label>
+                    <span className="text-xs text-subtle">
+                      {trimmedReasonLength} / 300
+                    </span>
+                  </div>
+                  <textarea
+                    ref={reasonTextareaRef}
+                    id="handover-reason"
+                    name="reason"
+                    rows={4}
+                    required
+                    minLength={10}
+                    maxLength={300}
+                    value={reason}
+                    onChange={(e) => {
+                      setReason(e.target.value)
+                      if (reasonFieldError) setReasonFieldError(null)
+                    }}
+                    disabled={submittingHandover}
+                    aria-invalid={reasonFieldError ? 'true' : 'false'}
+                    aria-describedby={
+                      reasonFieldError
+                        ? 'handover-reason-error'
+                        : 'handover-reason-help'
+                    }
+                    placeholder="Enter the reason for requesting this handover..."
+                    className={`mt-1.5 block min-h-28 w-full rounded-control border bg-surface px-3.5 py-2.5 text-sm text-ink placeholder:text-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-60 ${
+                      reasonFieldError
+                        ? 'border-warning-text'
+                        : 'border-line-strong'
+                    }`}
+                  />
+                  {reasonFieldError ? (
+                    <p
+                      id="handover-reason-error"
+                      role="alert"
+                      className="mt-1.5 text-xs font-semibold text-warning-text"
+                    >
+                      {reasonFieldError}
+                    </p>
+                  ) : (
+                    <p
+                      id="handover-reason-help"
+                      className="mt-1.5 text-xs text-muted"
+                    >
+                      Provide a clear reason for this request. Enter between 10
+                      and 300 characters.
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-col-reverse gap-3 border-t border-line pt-4 sm:flex-row sm:items-center sm:justify-end">
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => closeHandoverModal(true)}
+                    disabled={submittingHandover}
+                    className="w-full sm:w-auto"
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={submittingHandover}
+                    className="w-full sm:w-auto"
+                  >
+                    <Send aria-hidden="true" className="h-4 w-4" />
+                    {submittingHandover ? 'Submitting...' : 'Submit Request'}
+                  </Button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       ) : null}

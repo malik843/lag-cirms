@@ -5,12 +5,16 @@ import { AuditLog } from '../src/models/AuditLog.js'
 import { Case } from '../src/models/Case.js'
 import { HandoverRequest } from '../src/models/HandoverRequest.js'
 import {
-  CASE_FREE_IDS,
+  CIVILIAN_IDS,
   NONEXISTENT_IDS,
   SEED_MANIFEST,
 } from './seed-manifest.js'
 
-const BASE_URL = `http://localhost:${env.port}`
+const rawApiBaseUrl = process.env.API_BASE_URL?.trim()
+const BASE_URL =
+  rawApiBaseUrl && rawApiBaseUrl.length > 0
+    ? rawApiBaseUrl.replace(/\/+$/, '')
+    : `http://localhost:${env.port}`
 
 class CookieJar {
   private readonly cookies = new Map<string, string>()
@@ -189,7 +193,7 @@ async function runChecks(): Promise<void> {
     })
 
     await check(
-      '5. POST /api/search with LAG100001 returns 200 with only the 6 public identity fields',
+      '5. POST /api/search with LAG100001 returns 200 with only the 7 public identity fields and linkedCaseCount=3',
       async () => {
         const res = await apiRequest(jar, 'POST', '/api/search', {
           lagId: 'LAG100001',
@@ -205,12 +209,18 @@ async function runChecks(): Promise<void> {
           'imageUrl',
           'lagId',
           'lastName',
+          'linkedCaseCount',
           'verificationStatus',
         ]
         if (JSON.stringify(keys) !== JSON.stringify(expected)) {
           throw new Error(`Unexpected identity keys: ${keys.join(', ')}`)
         }
-        return `keys=${keys.join(',')}`
+        if (res.body.identity.linkedCaseCount !== 3) {
+          throw new Error(
+            `Expected linkedCaseCount=3 for LAG100001, got ${String(res.body.identity.linkedCaseCount)}`,
+          )
+        }
+        return `keys=${keys.join(',')}, linkedCaseCount=3`
       },
     )
 
@@ -336,7 +346,7 @@ async function runChecks(): Promise<void> {
     )
 
     await check(
-      '11. POST /api/records for LAG100004 (verified, case-free) returns 200 with empty cases/timeline, zero summary, and "as of" notice',
+      '11. POST /api/records for LAG100004 (civilian, case-free) returns 200 with empty cases/timeline, zero summary, linkedCaseCount=0, and "as of" notice',
       async () => {
         const res = await apiRequest(jar, 'POST', '/api/records', {
           lagId: 'LAG100004',
@@ -345,11 +355,14 @@ async function runChecks(): Promise<void> {
         if (res.status !== 200 || !isRecord(res.body)) {
           throw new Error(`Expected 200, got ${res.status}`)
         }
+        const identity = isRecord(res.body.identity) ? res.body.identity : null
         const summary = isRecord(res.body.summary) ? res.body.summary : null
         const cases = Array.isArray(res.body.cases) ? res.body.cases : null
         const timeline = Array.isArray(res.body.timeline) ? res.body.timeline : null
         const notice = typeof res.body.notice === 'string' ? res.body.notice : ''
         if (
+          !identity ||
+          identity.linkedCaseCount !== 0 ||
           !summary ||
           !cases ||
           !timeline ||
@@ -361,9 +374,9 @@ async function runChecks(): Promise<void> {
           summary.divisions.length !== 0 ||
           !notice.includes('as of')
         ) {
-          throw new Error('Case-free LAG100004 response did not match empty/zero contract')
+          throw new Error('Civilian LAG100004 response did not match empty/zero contract')
         }
-        return 'cases=0, timeline=0, summary=0, notice includes "as of"'
+        return 'cases=0, timeline=0, summary=0, linkedCaseCount=0, notice includes "as of"'
       },
     )
 
@@ -463,11 +476,14 @@ async function runChecks(): Promise<void> {
     )
 
     await check(
-      '15. GET /api/demo/test-ids includes all 10 manifest IDs and excludes CASE_FREE_IDS and NONEXISTENT_IDS (16 synthetic cases total)',
+      '15. GET /api/demo/test-ids includes all 10 suspect IDs and excludes the 10 civilian and 2 non-existent IDs (16 synthetic cases total)',
       async () => {
         const totalSyntheticCases = await Case.countDocuments({ synthetic: true })
         if (totalSyntheticCases !== 16) {
           throw new Error(`Expected 16 synthetic cases in DB, got ${totalSyntheticCases}`)
+        }
+        if (CIVILIAN_IDS.length !== 10) {
+          throw new Error(`Expected 10 civilian IDs, got ${CIVILIAN_IDS.length}`)
         }
 
         const res = await apiRequest(jar, 'GET', '/api/demo/test-ids')
@@ -488,9 +504,18 @@ async function runChecks(): Promise<void> {
           }
         }
 
-        for (const caseFree of CASE_FREE_IDS) {
-          if (returnedIds.has(caseFree.lagId)) {
-            throw new Error(`Unexpected case-free LagID in demo/test-ids: ${caseFree.lagId}`)
+        for (const civilian of CIVILIAN_IDS) {
+          if (returnedIds.has(civilian.lagId)) {
+            throw new Error(`Unexpected civilian LagID in demo/test-ids: ${civilian.lagId}`)
+          }
+
+          const civilianCaseCount = await Case.countDocuments({
+            lagId: civilian.lagId,
+          })
+          if (civilianCaseCount !== 0) {
+            throw new Error(
+              `Civilian ${civilian.lagId} has ${civilianCaseCount} linked case(s), expected 0`,
+            )
           }
         }
 
@@ -506,7 +531,7 @@ async function runChecks(): Promise<void> {
           )
         }
 
-        return `items=${returnedIds.size}, syntheticCases=${totalSyntheticCases}`
+        return `items=${returnedIds.size}, civilians=${CIVILIAN_IDS.length}, syntheticCases=${totalSyntheticCases}`
       },
     )
 
@@ -947,6 +972,310 @@ async function runChecks(): Promise<void> {
         return `valid=true, count=${finalAudit.count}`
       },
     )
+
+    const lekkiOfficerJar = new CookieJar()
+
+    await check(
+      '30. POST /api/identity/details without a cookie returns 401',
+      async () => {
+        const res = await apiRequest(null, 'POST', '/api/identity/details', {
+          lagId: 'LAG100001',
+          purpose: 'records_verification',
+        })
+        if (res.status !== 401) {
+          throw new Error(`Expected 401, got ${res.status}`)
+        }
+        return `status=${res.status} code=${getErrorCode(res.body) ?? 'none'}`
+      },
+    )
+
+    await check(
+      '31. As officer.lekki: POST /api/identity/details for LAG100001 returns 200 with projected details, linkedCaseCount=3, and no government IDs or imageUrl',
+      async () => {
+        const loginRes = await apiRequest(
+          lekkiOfficerJar,
+          'POST',
+          '/api/auth/login',
+          {
+            username: 'officer.lekki',
+            password: getDemoUserPassword(),
+          },
+        )
+        if (loginRes.status !== 200) {
+          throw new Error(`officer.lekki login failed: ${loginRes.status}`)
+        }
+
+        const res = await apiRequest(
+          lekkiOfficerJar,
+          'POST',
+          '/api/identity/details',
+          {
+            lagId: 'LAG100001',
+            purpose: 'records_verification',
+          },
+        )
+        if (
+          res.status !== 200 ||
+          !isRecord(res.body) ||
+          !isRecord(res.body.details) ||
+          typeof res.body.retrievedAt !== 'string'
+        ) {
+          throw new Error(
+            `Expected 200 with details + retrievedAt, got ${res.status}`,
+          )
+        }
+
+        const details = res.body.details
+        const requiredKeys = [
+          'lagId',
+          'firstName',
+          'lastName',
+          'dateOfBirth',
+          'verificationStatus',
+        ]
+        for (const reqKey of requiredKeys) {
+          if (!(reqKey in details)) {
+            throw new Error(`Missing required key in details: ${reqKey}`)
+          }
+        }
+        if (
+          details.lagId !== 'LAG100001' ||
+          typeof details.firstName !== 'string' ||
+          typeof details.lastName !== 'string' ||
+          typeof details.verificationStatus !== 'boolean'
+        ) {
+          throw new Error('Invalid types on required details fields')
+        }
+        if (details.linkedCaseCount !== 3) {
+          throw new Error(
+            `Expected linkedCaseCount=3 for LAG100001, got ${String(details.linkedCaseCount)}`,
+          )
+        }
+
+        const forbiddenKeys = [
+          'nin',
+          'lasrraId',
+          'lasrra_id',
+          'bvn',
+          'imageUrl',
+          'image_url',
+        ]
+        for (const badKey of forbiddenKeys) {
+          if (badKey in details) {
+            throw new Error(`Forbidden key leaked in details: ${badKey}`)
+          }
+        }
+
+        return `lagId=${details.lagId}, keys=${Object.keys(details).length}`
+      },
+    )
+
+    await check(
+      '32. POST /api/identity/details for LAG100010 returns 404 with "as of", for "bad" returns 400, and without purpose returns 400',
+      async () => {
+        const missingRes = await apiRequest(
+          lekkiOfficerJar,
+          'POST',
+          '/api/identity/details',
+          {
+            lagId: 'LAG100010',
+            purpose: 'records_verification',
+          },
+        )
+        const missingMsg = getErrorMessage(missingRes.body) ?? ''
+        if (missingRes.status !== 404 || !missingMsg.includes('as of')) {
+          throw new Error(
+            `Expected 404 with "as of", got ${missingRes.status} "${missingMsg}"`,
+          )
+        }
+
+        const badRes = await apiRequest(
+          lekkiOfficerJar,
+          'POST',
+          '/api/identity/details',
+          {
+            lagId: 'bad',
+            purpose: 'records_verification',
+          },
+        )
+        if (badRes.status !== 400) {
+          throw new Error(`Expected 400 for "bad", got ${badRes.status}`)
+        }
+
+        const noPurposeRes = await apiRequest(
+          lekkiOfficerJar,
+          'POST',
+          '/api/identity/details',
+          {
+            lagId: 'LAG100001',
+          },
+        )
+        if (noPurposeRes.status !== 400) {
+          throw new Error(
+            `Expected 400 without purpose, got ${noPurposeRes.status}`,
+          )
+        }
+
+        return '404 ("as of"), 400 ("bad"), 400 (no purpose)'
+      },
+    )
+
+    await check(
+      '33. Audit list for officer.lekki has identity_details_viewed (details_loaded) for LAG100001 and zero identity PII keys in any audit item',
+      async () => {
+        const lekkiAudit = await apiRequest(
+          lekkiOfficerJar,
+          'GET',
+          '/api/audit?limit=100',
+        )
+        const supAudit = await apiRequest(
+          supervisorJar,
+          'GET',
+          '/api/audit?limit=100',
+        )
+        if (
+          lekkiAudit.status !== 200 ||
+          !isRecord(lekkiAudit.body) ||
+          !Array.isArray(lekkiAudit.body.items) ||
+          supAudit.status !== 200 ||
+          !isRecord(supAudit.body) ||
+          !Array.isArray(supAudit.body.items)
+        ) {
+          throw new Error(
+            `Unexpected audit responses: lekki=${lekkiAudit.status} sup=${supAudit.status}`,
+          )
+        }
+
+        const hasDetailsViewed = lekkiAudit.body.items.some(
+          (item) =>
+            isRecord(item) &&
+            item.action === 'identity_details_viewed' &&
+            item.lagId === 'LAG100001' &&
+            item.outcome === 'details_loaded',
+        )
+        if (!hasDetailsViewed) {
+          throw new Error(
+            'Expected identity_details_viewed entry for LAG100001 with outcome "details_loaded"',
+          )
+        }
+
+        const forbiddenAuditKeys = [
+          'firstName',
+          'dateOfBirth',
+          'phoneNumber',
+          'email',
+          'address',
+        ]
+        for (const item of [
+          ...lekkiAudit.body.items,
+          ...supAudit.body.items,
+        ]) {
+          if (!isRecord(item)) {
+            throw new Error('Audit item is not an object')
+          }
+          for (const badKey of forbiddenAuditKeys) {
+            if (badKey in item) {
+              throw new Error(`Audit item leaked identity key: ${badKey}`)
+            }
+          }
+        }
+
+        return `lekkiItems=${lekkiAudit.body.items.length}, supItems=${supAudit.body.items.length}, PII keys=0`
+      },
+    )
+
+    await check(
+      '34. GET /api/audit/lagids scopes officer vs supervisor (superset), sorts ascending, and returns 401 unauthenticated',
+      async () => {
+        const unauthRes = await apiRequest(null, 'GET', '/api/audit/lagids')
+        if (unauthRes.status !== 401) {
+          throw new Error(`Expected 401 unauthenticated, got ${unauthRes.status}`)
+        }
+
+        const officerRes = await apiRequest(
+          lekkiOfficerJar,
+          'GET',
+          '/api/audit/lagids',
+        )
+        const supRes = await apiRequest(
+          supervisorJar,
+          'GET',
+          '/api/audit/lagids',
+        )
+
+        if (
+          officerRes.status !== 200 ||
+          !isRecord(officerRes.body) ||
+          !Array.isArray(officerRes.body.items) ||
+          supRes.status !== 200 ||
+          !isRecord(supRes.body) ||
+          !Array.isArray(supRes.body.items)
+        ) {
+          throw new Error(
+            `Expected 200 arrays, got officer=${officerRes.status} sup=${supRes.status}`,
+          )
+        }
+
+        const officerItems = officerRes.body.items.filter(
+          (v): v is string => typeof v === 'string',
+        )
+        const supItems = supRes.body.items.filter(
+          (v): v is string => typeof v === 'string',
+        )
+
+        if (officerItems.length !== officerRes.body.items.length) {
+          throw new Error('Non-string item in officer lagids response')
+        }
+        if (supItems.length !== supRes.body.items.length) {
+          throw new Error('Non-string item in supervisor lagids response')
+        }
+        if (!officerItems.includes('LAG100001')) {
+          throw new Error('Expected officer.lekki lagids to contain LAG100001')
+        }
+
+        const sortedOfficer = [...officerItems].sort((a, b) =>
+          a < b ? -1 : a > b ? 1 : 0,
+        )
+        if (JSON.stringify(officerItems) !== JSON.stringify(sortedOfficer)) {
+          throw new Error(
+            `Officer lagids not sorted ascending: ${JSON.stringify(officerItems)}`,
+          )
+        }
+
+        const sortedSup = [...supItems].sort((a, b) =>
+          a < b ? -1 : a > b ? 1 : 0,
+        )
+        if (JSON.stringify(supItems) !== JSON.stringify(sortedSup)) {
+          throw new Error(
+            `Supervisor lagids not sorted ascending: ${JSON.stringify(supItems)}`,
+          )
+        }
+
+        const supSet = new Set(supItems)
+        for (const id of officerItems) {
+          if (!supSet.has(id)) {
+            throw new Error(
+              `Supervisor lagids is missing officer item "${id}" (not a superset)`,
+            )
+          }
+        }
+
+        return `officer=${officerItems.length}, supervisor=${supItems.length}, unauth=401`
+      },
+    )
+
+    await check(
+      '35. verifyAuditChain() reports valid=true at the end',
+      async () => {
+        const finalCheck = await verifyAuditChain()
+        if (!finalCheck.valid) {
+          throw new Error(
+            `Expected valid=true at end, got ${JSON.stringify(finalCheck)}`,
+          )
+        }
+        return `valid=true, count=${finalCheck.count}`
+      },
+    )
   } finally {
     await mongoose.disconnect()
   }
@@ -956,7 +1285,7 @@ async function runChecks(): Promise<void> {
     process.exit(1)
   }
 
-  console.log('\nAll 29 API checks PASSED.')
+  console.log('\nAll 35 API checks PASSED.')
 }
 
 runChecks().catch((err: unknown) => {

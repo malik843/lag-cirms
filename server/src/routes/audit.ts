@@ -177,6 +177,30 @@ auditRouter.get(
   }),
 )
 
+auditRouter.get(
+  '/lagids',
+  asyncHandler(async (req, res) => {
+    const user = getAuthUser(req)
+    const filter: FilterQuery<AuditLogDocument> = {
+      lagId: { $exists: true, $nin: [null, ''] },
+    }
+
+    if (user.role !== 'supervisor') {
+      filter.actor = user.username
+    }
+
+    const distinctValues = await AuditLog.distinct('lagId', filter)
+    const items = distinctValues
+      .filter(
+        (val): val is string => typeof val === 'string' && val.trim().length > 0,
+      )
+      .map((val) => val.trim())
+      .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))
+
+    res.status(200).json({ items })
+  }),
+)
+
 auditRouter.post(
   '/verify',
   requireRole('supervisor'),
