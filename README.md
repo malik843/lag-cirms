@@ -156,6 +156,24 @@ flowchart LR
    API_BASE_URL=https://<your-app>.onrender.com npm run check:api
    ```
 
+## Deploy (Vercel Services + MongoDB Atlas)
+
+`vercel.json` configures the repository as a single multi-service Vercel project (`client` on Vite + `server` on Express) sharing one domain, where `/api` and `/api/*` route to `server` and all other paths route to `client`.
+
+1. **MongoDB Atlas Network Access:** Ensure `0.0.0.0/0` is allowed under **Network Access** so Vercel Functions can reach the cluster.
+2. **Import repository in Vercel:** Create a new Vercel project from the repository root (`vercel.json` is detected automatically).
+3. **Configure Project Environment Variables:** Add the required backend secrets in the Vercel Dashboard (shared across Preview/Production as needed):
+   - `MONGODB_URI`
+   - `LAG_API_KEY`
+   - `LAG_API_BASE_URL` (optional; defaults to `https://hackathon-api.dev.identikosharedsolutions.com`)
+   - `JWT_SECRET` (32+ random characters)
+   *(Because `client` and `server` share the same Vercel deployment origin, `CLIENT_ORIGIN` is not required on Vercel.)*
+4. **Local multi-service preview (optional):** Run `vercel dev -L` from the repo root (reads local `server/.env` automatically).
+5. **Verify the live Vercel deployment:**
+   ```bash
+   API_BASE_URL=https://<your-project>.vercel.app npm run check:api
+   ```
+
 ## Demo accounts
 
 All fictional demo accounts share the password set in `server/.env` (`DEMO_USER_PASSWORD`):

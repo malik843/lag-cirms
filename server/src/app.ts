@@ -11,6 +11,7 @@ import express, {
 import rateLimit from 'express-rate-limit'
 import helmet from 'helmet'
 import { env } from './config/env.js'
+import { ensureDatabaseConnected } from './lib/db.js'
 import { AuditUnavailableError, LagIdServiceError } from './lib/errors.js'
 import { requireAuth } from './middleware/auth.js'
 import { auditRouter } from './routes/audit.js'
@@ -28,7 +29,7 @@ function resolveProductionClientDist(): {
   distPath: string
   relativePath: string
 } | null {
-  if (env.nodeEnv !== 'production') {
+  if (env.nodeEnv !== 'production' || env.isVercel) {
     return null
   }
   const appDir = path.dirname(fileURLToPath(import.meta.url))
@@ -47,19 +48,23 @@ function resolveProductionClientDist(): {
 
   const sourceRepoRoot = path.resolve(appDir, '../..')
   const sourceDist = path.join(sourceRepoRoot, 'client', 'dist')
-  return {
-    distPath: sourceDist,
-    relativePath: path
-      .relative(sourceRepoRoot, sourceDist)
-      .split(path.sep)
-      .join('/'),
+  if (existsSync(sourceDist)) {
+    return {
+      distPath: sourceDist,
+      relativePath: path
+        .relative(sourceRepoRoot, sourceDist)
+        .split(path.sep)
+        .join('/'),
+    }
   }
+
+  return null
 }
 
 const productionClientDist = resolveProductionClientDist()
 export const clientDistRelativePath = productionClientDist?.relativePath ?? null
 
-if (env.nodeEnv === 'production') {
+if (env.nodeEnv === 'production' || env.isVercel) {
   app.set('trust proxy', 1)
 }
 
@@ -101,7 +106,33 @@ const apiLimiter = rateLimit({
 
 app.use('/api', apiLimiter)
 
-app.use('/api/health', healthRouter)
+app.use(
+  '/api/health',
+  async (_req: Request, _res: Response, next: NextFunction) => {
+    try {
+      await ensureDatabaseConnected()
+    } catch (err) {
+      console.error(
+        `[Health] MongoDB connection unavailable (${err instanceof Error ? err.name : 'ConnectionError'})`,
+      )
+    }
+    next()
+  },
+  healthRouter,
+)
+
+app.use(
+  '/api',
+  async (_req: Request, _res: Response, next: NextFunction) => {
+    try {
+      await ensureDatabaseConnected()
+      next()
+    } catch (err) {
+      next(err)
+    }
+  },
+)
+
 app.use('/api/auth', authPublicRouter)
 
 // Phase 2: mount authentication middleware so every /api route except /api/health and /api/auth/login is protected.
@@ -197,3 +228,5 @@ app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     },
   })
 })
+
+export default app
