@@ -4,7 +4,10 @@
   "version": "0.1.0",
   "scripts": {
     "dev": "concurrently -n server,client -c blue,green \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
-    "install:all": "npm install && npm --prefix server install && npm --prefix client install"
+    "install:all": "npm install && npm --prefix server install && npm --prefix client install",
+    "audit:verify": "npm --prefix server run audit:verify",
+    "audit:tamper": "npm --prefix server run audit:tamper --",
+    "check:api": "npm --prefix server run check:api"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

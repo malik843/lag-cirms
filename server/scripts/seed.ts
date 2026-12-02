@@ -1,13 +1,14 @@
 import mongoose from 'mongoose'
 import { env } from '../src/config/env.js'
 import { normalizeLagId } from '../src/lib/lagId.js'
-import {
-  batchLookup,
-  listIdentities,
-  type SampleIdentityItem,
-} from '../src/lib/lagIdClient.js'
+import { batchLookup } from '../src/lib/lagIdClient.js'
 import { Case, type CaseStatus } from '../src/models/Case.js'
 import type { Division } from '../src/models/User.js'
+import {
+  CASE_FREE_IDS,
+  NONEXISTENT_IDS,
+  SEED_MANIFEST,
+} from './seed-manifest.js'
 
 interface TimelineSeed {
   date: Date
@@ -17,7 +18,7 @@ interface TimelineSeed {
 }
 
 interface CaseTemplate {
-  slotIndex: number
+  lagId: string
   caseRef: string
   originDivision: Division
   allegedOffence: string
@@ -27,9 +28,9 @@ interface CaseTemplate {
 }
 
 const CASE_TEMPLATES: readonly CaseTemplate[] = [
-  // Verified ID #1: 3 cases across all 3 divisions with different statuses
+  // LAG100001 Adeola Johnson (verified): 3 cases across all 3 divisions
   {
-    slotIndex: 0,
+    lagId: 'LAG100001',
     caseRef: 'SYN-IKJ-2026-0001',
     originDivision: 'Ikeja Division',
     allegedOffence: 'Alleged theft',
@@ -58,7 +59,7 @@ const CASE_TEMPLATES: readonly CaseTemplate[] = [
     ],
   },
   {
-    slotIndex: 0,
+    lagId: 'LAG100001',
     caseRef: 'SYN-YAB-2026-0002',
     originDivision: 'Yaba Division',
     allegedOffence: 'Alleged fraud',
@@ -93,7 +94,7 @@ const CASE_TEMPLATES: readonly CaseTemplate[] = [
     ],
   },
   {
-    slotIndex: 0,
+    lagId: 'LAG100001',
     caseRef: 'SYN-LEK-2026-0003',
     originDivision: 'Lekki Division',
     allegedOffence: 'Alleged trespass',
@@ -116,9 +117,9 @@ const CASE_TEMPLATES: readonly CaseTemplate[] = [
     ],
   },
 
-  // Verified ID #2: 2 cases in 2 different divisions
+  // LAG100002 Chinedu Okafor (verified): 2 cases in 2 different divisions
   {
-    slotIndex: 1,
+    lagId: 'LAG100002',
     caseRef: 'SYN-IKJ-2026-0004',
     originDivision: 'Ikeja Division',
     allegedOffence: 'Alleged vandalism',
@@ -141,7 +142,7 @@ const CASE_TEMPLATES: readonly CaseTemplate[] = [
     ],
   },
   {
-    slotIndex: 1,
+    lagId: 'LAG100002',
     caseRef: 'SYN-LEK-2026-0005',
     originDivision: 'Lekki Division',
     allegedOffence: 'Alleged assault',
@@ -170,9 +171,9 @@ const CASE_TEMPLATES: readonly CaseTemplate[] = [
     ],
   },
 
-  // Verified ID #3: 1 case
+  // LAG100003 Fatima Bello (verified): 1 case
   {
-    slotIndex: 2,
+    lagId: 'LAG100003',
     caseRef: 'SYN-YAB-2026-0006',
     originDivision: 'Yaba Division',
     allegedOffence: 'Alleged theft',
@@ -195,9 +196,9 @@ const CASE_TEMPLATES: readonly CaseTemplate[] = [
     ],
   },
 
-  // Unverified ID #1: 2 cases in 2 divisions
+  // LAG100005 Ngozi Okeke (unverified): 2 cases in 2 divisions
   {
-    slotIndex: 3,
+    lagId: 'LAG100005',
     caseRef: 'SYN-LEK-2026-0007',
     originDivision: 'Lekki Division',
     allegedOffence: 'Alleged fraud',
@@ -226,7 +227,7 @@ const CASE_TEMPLATES: readonly CaseTemplate[] = [
     ],
   },
   {
-    slotIndex: 3,
+    lagId: 'LAG100005',
     caseRef: 'SYN-YAB-2026-0008',
     originDivision: 'Yaba Division',
     allegedOffence: 'Alleged vandalism',
@@ -249,9 +250,9 @@ const CASE_TEMPLATES: readonly CaseTemplate[] = [
     ],
   },
 
-  // Unverified ID #2: 1 case
+  // LAG100015 Funke Alabi (unverified): 1 case
   {
-    slotIndex: 4,
+    lagId: 'LAG100015',
     caseRef: 'SYN-IKJ-2026-0009',
     originDivision: 'Ikeja Division',
     allegedOffence: 'Alleged trespass',
@@ -279,72 +280,254 @@ const CASE_TEMPLATES: readonly CaseTemplate[] = [
       },
     ],
   },
+
+  // LAG100021 Kemi Ajayi (verified): 2 cases
+  {
+    lagId: 'LAG100021',
+    caseRef: 'SYN-YAB-2026-0010',
+    originDivision: 'Yaba Division',
+    allegedOffence: 'Alleged fraud',
+    status: 'under_investigation',
+    summary:
+      'Written complaint regarding a disputed invoice payment in Yaba; matter under routine inquiry. (Synthetic demo record)',
+    timeline: [
+      {
+        date: new Date('2026-03-04T00:00:00.000Z'),
+        event: 'Complaint recorded',
+        status: 'incident_reported',
+        division: 'Yaba Division',
+      },
+      {
+        date: new Date('2026-03-18T00:00:00.000Z'),
+        event: 'Investigation opened',
+        status: 'under_investigation',
+        division: 'Yaba Division',
+      },
+    ],
+  },
+  {
+    lagId: 'LAG100021',
+    caseRef: 'SYN-LEK-2026-0011',
+    originDivision: 'Lekki Division',
+    allegedOffence: 'Alleged trespass',
+    status: 'incident_reported',
+    summary:
+      'Report of unscheduled entry onto commercial premises in Lekki recorded at division desk. (Synthetic demo record)',
+    timeline: [
+      {
+        date: new Date('2026-09-02T00:00:00.000Z'),
+        event: 'Incident recorded',
+        status: 'incident_reported',
+        division: 'Lekki Division',
+      },
+    ],
+  },
+
+  // LAG100022 Umar Garba (verified): 1 case
+  {
+    lagId: 'LAG100022',
+    caseRef: 'SYN-IKJ-2026-0012',
+    originDivision: 'Ikeja Division',
+    allegedOffence: 'Alleged theft',
+    status: 'person_of_interest',
+    summary:
+      'Missing equipment reported at an office complex in Ikeja; identity noted for follow-up inquiry. (Synthetic demo record)',
+    timeline: [
+      {
+        date: new Date('2026-05-11T00:00:00.000Z'),
+        event: 'Complaint recorded',
+        status: 'incident_reported',
+        division: 'Ikeja Division',
+      },
+      {
+        date: new Date('2026-06-01T00:00:00.000Z'),
+        event: 'Linked to an open inquiry',
+        status: 'person_of_interest',
+        division: 'Ikeja Division',
+      },
+    ],
+  },
+
+  // LAG100023 Tope Akinola (verified): 2 cases
+  {
+    lagId: 'LAG100023',
+    caseRef: 'SYN-IKJ-2026-0013',
+    originDivision: 'Ikeja Division',
+    allegedOffence: 'Alleged vandalism',
+    status: 'charged_before_court',
+    summary:
+      'Property damage reported at a transit facility in Ikeja; file referred to court for hearing. (Synthetic demo record)',
+    timeline: [
+      {
+        date: new Date('2026-02-09T00:00:00.000Z'),
+        event: 'Incident recorded',
+        status: 'incident_reported',
+        division: 'Ikeja Division',
+      },
+      {
+        date: new Date('2026-02-20T00:00:00.000Z'),
+        event: 'Arrest event recorded',
+        status: 'arrested',
+        division: 'Ikeja Division',
+      },
+      {
+        date: new Date('2026-04-15T00:00:00.000Z'),
+        event: 'Matter referred to court',
+        status: 'charged_before_court',
+        division: 'Ikeja Division',
+      },
+    ],
+  },
+  {
+    lagId: 'LAG100023',
+    caseRef: 'SYN-LEK-2026-0014',
+    originDivision: 'Lekki Division',
+    allegedOffence: 'Alleged assault',
+    status: 'under_investigation',
+    summary:
+      'Disturbance complaint filed following an altercation in Lekki; witness accounts under review. (Synthetic demo record)',
+    timeline: [
+      {
+        date: new Date('2026-10-05T00:00:00.000Z'),
+        event: 'Complaint recorded',
+        status: 'incident_reported',
+        division: 'Lekki Division',
+      },
+      {
+        date: new Date('2026-10-22T00:00:00.000Z'),
+        event: 'Investigation opened',
+        status: 'under_investigation',
+        division: 'Lekki Division',
+      },
+    ],
+  },
+
+  // LAG100025 Nneka Onyeka (unverified): 1 case
+  {
+    lagId: 'LAG100025',
+    caseRef: 'SYN-YAB-2026-0015',
+    originDivision: 'Yaba Division',
+    allegedOffence: 'Alleged fraud',
+    status: 'under_investigation',
+    summary:
+      'Disputed merchant transaction reported in Yaba; supporting documents under routine review. (Synthetic demo record)',
+    timeline: [
+      {
+        date: new Date('2026-08-14T00:00:00.000Z'),
+        event: 'Complaint recorded',
+        status: 'incident_reported',
+        division: 'Yaba Division',
+      },
+      {
+        date: new Date('2026-09-10T00:00:00.000Z'),
+        event: 'Investigation opened',
+        status: 'under_investigation',
+        division: 'Yaba Division',
+      },
+    ],
+  },
+
+  // LAG100027 Maryam Yusuf (verified): 1 case
+  {
+    lagId: 'LAG100027',
+    caseRef: 'SYN-LEK-2026-0016',
+    originDivision: 'Lekki Division',
+    allegedOffence: 'Alleged theft',
+    status: 'arrested',
+    summary:
+      'Missing retail stock reported at a shopping centre in Lekki; custody intake logged pending review. (Synthetic demo record)',
+    timeline: [
+      {
+        date: new Date('2026-07-03T00:00:00.000Z'),
+        event: 'Complaint recorded',
+        status: 'incident_reported',
+        division: 'Lekki Division',
+      },
+      {
+        date: new Date('2026-07-04T00:00:00.000Z'),
+        event: 'Arrest event recorded',
+        status: 'arrested',
+        division: 'Lekki Division',
+      },
+    ],
+  },
 ]
 
-async function collectAllIdentities(): Promise<SampleIdentityItem[]> {
-  const all: SampleIdentityItem[] = []
-  let page = 0
+async function validateManifestAgainstSandbox(): Promise<boolean> {
+  const expectedFound = [...SEED_MANIFEST, ...CASE_FREE_IDS]
+  const allLookupIds = [
+    ...expectedFound.map((entry) => normalizeLagId(entry.lagId)),
+    ...NONEXISTENT_IDS.map((lagId) => normalizeLagId(lagId)),
+  ]
 
-  while (true) {
-    const res = await listIdentities({ page, limit: 100 })
-    all.push(...res.items)
-    if (res.totalPages === 0 || page + 1 >= res.totalPages) {
-      break
+  const batchResults = await batchLookup(allLookupIds)
+  const batchByLagId = new Map(
+    batchResults.map((item) => [normalizeLagId(item.lagId), item]),
+  )
+
+  const mismatches: string[] = []
+
+  for (const expected of expectedFound) {
+    const normalizedId = normalizeLagId(expected.lagId)
+    const actual = batchByLagId.get(normalizedId)
+
+    if (!actual || actual.status !== 'FOUND' || !actual.identity) {
+      mismatches.push(
+        `${normalizedId}: status expected "FOUND", got "${actual?.status ?? 'MISSING'}"`,
+      )
+      continue
     }
-    page += 1
+
+    const diffs: string[] = []
+    if (actual.identity.firstName !== expected.firstName) {
+      diffs.push(
+        `firstName expected "${expected.firstName}", got "${actual.identity.firstName}"`,
+      )
+    }
+    if (actual.identity.lastName !== expected.lastName) {
+      diffs.push(
+        `lastName expected "${expected.lastName}", got "${actual.identity.lastName}"`,
+      )
+    }
+    if (actual.identity.verificationStatus !== expected.verified) {
+      diffs.push(
+        `verificationStatus expected ${String(expected.verified)}, got ${String(actual.identity.verificationStatus)}`,
+      )
+    }
+
+    if (diffs.length > 0) {
+      mismatches.push(`${normalizedId}: ${diffs.join('; ')}`)
+    }
   }
 
-  return all
+  for (const rawId of NONEXISTENT_IDS) {
+    const normalizedId = normalizeLagId(rawId)
+    const actual = batchByLagId.get(normalizedId)
+    if (!actual || actual.status !== 'NOT_FOUND') {
+      mismatches.push(
+        `${normalizedId}: status expected "NOT_FOUND", got "${actual?.status ?? 'MISSING'}"`,
+      )
+    }
+  }
+
+  if (mismatches.length > 0) {
+    console.error(
+      'Seed aborted before touching database — LagID sandbox manifest mismatch(es):',
+    )
+    for (const line of mismatches) {
+      console.error(`  - ${line}`)
+    }
+    return false
+  }
+
+  return true
 }
 
 async function runSeed(): Promise<void> {
-  const allRecords = await collectAllIdentities()
-
-  const verified = allRecords
-    .filter((r) => r.verificationStatus === true)
-    .slice(0, 3)
-  const unverified = allRecords
-    .filter((r) => r.verificationStatus === false)
-    .slice(0, 2)
-
-  if (verified.length < 3) {
-    console.error(
-      `Seed aborted: expected at least 3 verified identities from LagID sandbox, found ${verified.length}.`,
-    )
-    process.exit(1)
-  }
-
-  if (unverified.length < 2) {
-    console.warn(
-      `Warning: expected 2 unverified identities, but only ${unverified.length} found in sandbox. Proceeding with available records.`,
-    )
-  }
-
-  const chosenSlots: Array<SampleIdentityItem | undefined> = [
-    verified[0],
-    verified[1],
-    verified[2],
-    unverified[0],
-    unverified[1],
-  ]
-
-  const chosen = chosenSlots.filter(
-    (item): item is SampleIdentityItem => item !== undefined,
-  )
-
-  const batchResults = await batchLookup(chosen.map((c) => c.lagId))
-  const batchByLagId = new Map(
-    batchResults.map((b) => [normalizeLagId(b.lagId), b]),
-  )
-
-  for (const item of chosen) {
-    const match = batchByLagId.get(normalizeLagId(item.lagId))
-    if (!match || match.status !== 'FOUND') {
-      console.error(
-        `Seed aborted: LagID ${item.lagId} returned status "${match?.status ?? 'MISSING'}" during batchLookup confirmation.`,
-      )
-      process.exit(1)
-    }
+  const manifestValid = await validateManifestAgainstSandbox()
+  if (!manifestValid) {
+    process.exitCode = 1
+    return
   }
 
   await mongoose.connect(env.mongodbUri, {
@@ -356,28 +539,23 @@ async function runSeed(): Promise<void> {
     await Case.init()
     await Case.deleteMany({ synthetic: true })
 
-    const docsToInsert = CASE_TEMPLATES.flatMap((tpl) => {
-      const target = chosenSlots[tpl.slotIndex]
-      if (!target) return []
-
+    const docsToInsert = CASE_TEMPLATES.map((tpl) => {
       const lastTimelineEntry = tpl.timeline[tpl.timeline.length - 1]
       if (!lastTimelineEntry) {
         throw new Error(`Template ${tpl.caseRef} has an empty timeline`)
       }
 
-      return [
-        {
-          lagId: normalizeLagId(target.lagId),
-          caseRef: tpl.caseRef,
-          originDivision: tpl.originDivision,
-          allegedOffence: tpl.allegedOffence,
-          status: tpl.status,
-          lastUpdate: lastTimelineEntry.date,
-          summary: tpl.summary,
-          timeline: tpl.timeline,
-          synthetic: true,
-        },
-      ]
+      return {
+        lagId: normalizeLagId(tpl.lagId),
+        caseRef: tpl.caseRef,
+        originDivision: tpl.originDivision,
+        allegedOffence: tpl.allegedOffence,
+        status: tpl.status,
+        lastUpdate: lastTimelineEntry.date,
+        summary: tpl.summary,
+        timeline: tpl.timeline,
+        synthetic: true,
+      }
     })
 
     const inserted = await Case.insertMany(docsToInsert)
@@ -387,18 +565,25 @@ async function runSeed(): Promise<void> {
       countsByLagId.set(doc.lagId, (countsByLagId.get(doc.lagId) ?? 0) + 1)
     }
 
-    const summaryRows = chosen.map((item) => ({
+    const summaryRows = SEED_MANIFEST.map((item) => ({
       LagID: normalizeLagId(item.lagId),
-      FirstName: item.firstName,
-      LastName: item.lastName,
-      Verified: item.verificationStatus,
+      Name: `${item.firstName} ${item.lastName}`,
+      Verified: item.verified,
       CasesInserted: countsByLagId.get(normalizeLagId(item.lagId)) ?? 0,
     }))
 
     console.log(
-      `\nSeeded ${inserted.length} synthetic cases across ${chosen.length} LagIDs:`,
+      `\nSeeded ${inserted.length} synthetic cases across ${SEED_MANIFEST.length} LagIDs:`,
     )
     console.table(summaryRows)
+
+    const caseFreeLabel = CASE_FREE_IDS.map(
+      (item) => `${item.lagId} (${item.firstName} ${item.lastName})`,
+    ).join(', ')
+    console.log(`Case-free verified IDs (0 cases): ${caseFreeLabel}`)
+    console.log(
+      `Non-existent IDs (404 demo): ${NONEXISTENT_IDS.join(', ')}`,
+    )
   } finally {
     await mongoose.disconnect()
   }

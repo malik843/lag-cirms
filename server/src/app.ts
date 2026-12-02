@@ -1,3 +1,4 @@
+import cookieParser from 'cookie-parser'
 import cors from 'cors'
 import express, {
   type NextFunction,
@@ -7,9 +8,15 @@ import express, {
 import rateLimit from 'express-rate-limit'
 import helmet from 'helmet'
 import { env } from './config/env.js'
-import { LagIdServiceError } from './lib/errors.js'
+import { AuditUnavailableError, LagIdServiceError } from './lib/errors.js'
+import { requireAuth } from './middleware/auth.js'
+import { auditRouter } from './routes/audit.js'
+import { authProtectedRouter, authPublicRouter } from './routes/auth.js'
+import { demoRouter } from './routes/demo.js'
+import { handoversRouter } from './routes/handovers.js'
 import { healthRouter } from './routes/health.js'
-import { identityRouter } from './routes/identity.js'
+import { recordsRouter } from './routes/records.js'
+import { searchRouter } from './routes/search.js'
 
 export const app = express()
 
@@ -17,8 +24,10 @@ app.use(helmet())
 app.use(
   cors({
     origin: env.clientOrigin,
+    credentials: true,
   }),
 )
+app.use(cookieParser())
 app.use(express.json({ limit: '100kb' }))
 
 const apiLimiter = rateLimit({
@@ -37,9 +46,17 @@ const apiLimiter = rateLimit({
 app.use('/api', apiLimiter)
 
 app.use('/api/health', healthRouter)
+app.use('/api/auth', authPublicRouter)
 
-// Phase 2: mount authentication middleware here before /api/identity (and future protected routes).
-app.use('/api/identity', identityRouter)
+// Phase 2: mount authentication middleware so every /api route except /api/health and /api/auth/login is protected.
+app.use('/api', requireAuth)
+
+app.use('/api/auth', authProtectedRouter)
+app.use('/api/search', searchRouter)
+app.use('/api/records', recordsRouter)
+app.use('/api/handovers', handoversRouter)
+app.use('/api/audit', auditRouter)
+app.use('/api/demo', demoRouter)
 
 app.use((_req: Request, res: Response) => {
   res.status(404).json({
@@ -51,6 +68,16 @@ app.use((_req: Request, res: Response) => {
 })
 
 app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+  if (err instanceof AuditUnavailableError) {
+    res.status(500).json({
+      error: {
+        code: 'AUDIT_UNAVAILABLE',
+        message: 'Request could not be recorded.',
+      },
+    })
+    return
+  }
+
   if (err instanceof LagIdServiceError) {
     res.status(502).json({
       error: {

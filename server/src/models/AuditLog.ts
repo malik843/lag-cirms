@@ -1,8 +1,29 @@
 import mongoose, { Schema, type InferSchemaType } from 'mongoose'
 import { DIVISIONS } from './User.js'
 
+export const AUDIT_ACTIONS = [
+  'login',
+  'login_failed',
+  'logout',
+  'search',
+  'records_view',
+  'records_blocked_unverified',
+  'handover_requested',
+  'audit_verified',
+] as const
+
+export type AuditAction = (typeof AUDIT_ACTIONS)[number]
+
+export const AUDIT_ACTOR_DIVISIONS = [...DIVISIONS, 'unknown'] as const
+export type AuditActorDivision = (typeof AUDIT_ACTOR_DIVISIONS)[number]
+
 const auditLogSchema = new Schema(
   {
+    seq: {
+      type: Number,
+      required: true,
+      unique: true,
+    },
     actor: {
       type: String,
       required: true,
@@ -11,12 +32,12 @@ const auditLogSchema = new Schema(
     actorDivision: {
       type: String,
       required: true,
-      enum: DIVISIONS,
+      enum: AUDIT_ACTOR_DIVISIONS,
     },
     action: {
       type: String,
       required: true,
-      trim: true,
+      enum: AUDIT_ACTIONS,
     },
     lagId: {
       type: String,

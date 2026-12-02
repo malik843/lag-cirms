@@ -28,5 +28,8 @@ dist-ssr
 .env.*
 !.env.example
 .vite
+server/.tamper-backup.json
+.tamper-backup.json
+lagid-results.json
 
 

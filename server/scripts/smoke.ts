@@ -225,6 +225,22 @@ async function runSmoke(): Promise<void> {
     `sample="${lowerValidSample}" -> normalized="${normalizeLagId(lowerValidSample)}"`,
   )
 
+  // Check 7: getIdentity("LAG100010") returns not_found
+  try {
+    const res = await getIdentity('LAG100010')
+    report(
+      'getIdentity("LAG100010") returns not_found',
+      res.kind === 'not_found',
+      `kind="${res.kind}"`,
+    )
+  } catch (err) {
+    report(
+      'getIdentity("LAG100010") returns not_found',
+      false,
+      err instanceof Error ? err.message : 'Unexpected error',
+    )
+  }
+
   if (hasFailures) {
     process.exit(1)
   }

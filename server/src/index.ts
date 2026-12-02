@@ -1,7 +1,7 @@
 import mongoose from 'mongoose'
 import { app } from './app.js'
 import { env } from './config/env.js'
-import './models/AuditLog.js'
+import { AuditLog } from './models/AuditLog.js'
 import { Case } from './models/Case.js'
 import './models/HandoverRequest.js'
 import { User } from './models/User.js'
@@ -13,7 +13,7 @@ async function start(): Promise<void> {
     })
     console.log('Mongo connected')
 
-    await Promise.all([Case.init(), User.init()])
+    await Promise.all([Case.init(), User.init(), AuditLog.init()])
   } catch (err) {
     const reason = err instanceof Error ? err.name : 'ConnectionError'
     console.error(`Failed to connect to MongoDB (${reason})`)

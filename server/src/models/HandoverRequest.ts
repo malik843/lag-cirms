@@ -16,6 +16,17 @@ const handoverRequestSchema = new Schema(
       ref: 'Case',
       required: true,
     },
+    caseRef: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    lagId: {
+      type: String,
+      required: true,
+      uppercase: true,
+      trim: true,
+    },
     fromDivision: {
       type: String,
       required: true,
@@ -31,6 +42,11 @@ const handoverRequestSchema = new Schema(
       ref: 'User',
       required: true,
     },
+    requestedByUsername: {
+      type: String,
+      required: true,
+      trim: true,
+    },
     reason: {
       type: String,
       required: true,
@@ -45,6 +61,8 @@ const handoverRequestSchema = new Schema(
   },
   { timestamps: true },
 )
+
+handoverRequestSchema.index({ requestedBy: 1, caseRef: 1 })
 
 export type HandoverRequestDocument = InferSchemaType<
   typeof handoverRequestSchema
